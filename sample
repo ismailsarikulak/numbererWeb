@@ -1,0 +1,40 @@
+' Tahmin ile gizli sayıyı kar?ıla?tırır
+Function Degerlendir(tahmin As String) As String
+    Dim i As Integer, j As Integer
+    Dim sonuc As String
+    Dim matchedSecret(1 To 3) As Boolean
+    Dim matchedGuess(1 To 3) As Boolean
+    
+    sonuc = ""
+    
+    ' 1) Önce aynı pozisyondaki (+) e?le?meleri bul ve i?aretle
+    For i = 1 To 3
+        If Mid(tahmin, i, 1) = Mid(GizliSayi, i, 1) Then
+            sonuc = sonuc & "+"
+            matchedSecret(i) = True
+            matchedGuess(i) = True
+        End If
+    Next i
+    
+    ' 2) Sonra kalan tahmin rakamları için yanlı? pozisyondaki (-) e?le?meleri bul
+    For i = 1 To 3
+        If Not matchedGuess(i) Then
+            For j = 1 To 3
+                If Not matchedSecret(j) Then
+                    If Mid(tahmin, i, 1) = Mid(GizliSayi, j, 1) Then
+                        sonuc = sonuc & "-"
+                        matchedSecret(j) = True
+                        matchedGuess(i) = True
+                        Exit For
+                    End If
+                End If
+            Next j
+        End If
+    Next i
+    
+    If Len(sonuc) = 0 Then
+        Degerlendir = "0"
+    Else
+        Degerlendir = sonuc
+    End If
+End Function
