@@ -1,4 +1,4 @@
-import random
+import random 
 import streamlit as st
 from modules import degerlendir
 
@@ -20,7 +20,7 @@ if st.sidebar.button("Oyunu Sıfırla"):
     st.session_state.gizli_sayi = str(random.randint(1000, 9999))
     st.session_state.tahmin = 1000
     st.success("Oyun sıfırlandı!")
-# ______
+# ______ END SIDEBAR _____
 
 
 st.session_state.setdefault("gizli_sayi", str(random.randint(1000, 9999)))
