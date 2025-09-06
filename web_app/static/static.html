@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Numdle — Number Wordle</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --green: #10b981;
+      --orange: #f59e0b;
+      --gray: #374151;
+      --red: #ef4444;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 800px at 100% -20%, #1f2937, var(--bg));
+      color: var(--text); display: grid; place-items: start center; min-height: 100vh; padding: 24px;
+    }
+    .app { width: 100%; max-width: 760px; }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.15));
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 16px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+    h1 { margin: 0 0 12px; font-weight: 700; letter-spacing: 0.4px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .row + .row { margin-top: 12px; }
+    label { font-size: 14px; color: var(--muted); }
+    input[type="number"], input[type="text"], select, button {
+      background: #0b1220; border: 1px solid #1f2937; color: var(--text);
+      padding: 10px 12px; border-radius: 10px; font-size: 16px;
+    }
+    input[type="text"] { letter-spacing: 2px; }
+    input:focus, select:focus { outline: 2px solid var(--blue); border-color: transparent; }
+    button {
+      cursor: pointer; border: 1px solid rgba(255,255,255,0.08);
+      transition: transform .03s ease, background .15s ease;
+    }
+    button:hover { background: #0d1530; }
+    button:active { transform: translateY(1px); }
+    .danger { border-color: rgba(239,68,68,0.4); }
+    .pill {
+      padding: 6px 10px; border-radius: 999px; font-weight: 600; font-size: 14px; letter-spacing: .5px;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .pill.green { background: rgba(16,185,129,.15); border-color: rgba(16,185,129,.4); }
+    .pill.orange { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.35); }
+    .pill.gray { background: rgba(55,65,81,.5); border-color: rgba(55,65,81,.7); }
+    .grid { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+    .guess-row {
+      display: flex; gap: 8px; align-items: center; background: #0b1020; padding: 10px 12px;
+      border-radius: 12px; border: 1px solid rgba(255,255,255,0.06);
+    }
+    .guess { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+             letter-spacing: 2px; font-weight: 700; }
+    .legend { display: flex; gap: 6px; font-size: 13px; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .sep { height: 1px; background: rgba(255,255,255,0.06); margin: 14px 0; }
+    .status { font-size: 14px; color: var(--muted); }
+    .error { color: var(--red); font-weight: 600; }
+    .small { font-size: 13px; color: var(--muted); }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; }
+    .stat { background: #0b1020; border: 1px solid rgba(255,255,255,.06); padding: 8px 10px; border-radius: 10px; }
+    .toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+    .toggle input { width: 18px; height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="app card">
+    <h1>Numdle <span class="small">— a number Wordle</span></h1>
+
+    <div class="row">
+      <label>Digits (n):
+        <input id="digits" type="number" value="5" min="3" max="10" />
+      </label>
+      <label class="toggle" title="If on, each digit appears at most once.">
+        <input id="unique" type="checkbox" />
+        Unique digits
+      </label>
+      <button id="newGame">New Game</button>
+      <div class="stats">
+        <div class="stat">Attempts: <b id="attempts">0</b></div>
+        <div class="stat">Target: <b id="targetLen">—</b> digits</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <label style="flex:1">Your guess:
+        <input id="guessInput" type="text" inputmode="numeric" placeholder="Type digits and press Enter"
+               aria-label="Guess digits" />
+      </label>
+      <button id="submitGuess">Submit</button>
+    </div>
+
+    <div class="legend row">
+      <span><span class="pill green">+</span> right digit, right place</span>
+      <span><span class="pill orange">–</span> digit exists, wrong place</span>
+      <span><span class="pill gray">·</span> not in number</span>
+    </div>
+
+    <div class="sep"></div>
+
+    <div class="status" id="status">Start a new game to get a secret number.</div>
+
+    <div id="history" class="grid" style="margin-top:10px;"></div>
+  </div>
+
+  <script>
+    // ---------- Utilities ----------
+    const byId = (id) => document.getElementById(id);
+
+    // Generate an n-digit secret. Leading zeros allowed.
+    function generateSecret(n, unique=false) {
+      if (unique && n > 10) throw new Error("Unique digits require n ≤ 10.");
+      const digits = [];
+      if (!unique) {
+        for (let i = 0; i < n; i++) digits.push(Math.floor(Math.random() * 10));
+        return digits.join('');
+      } else {
+        // Fisher–Yates over 0..9 then take n
+        const pool = Array.from({length: 10}, (_, i) => i);
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        return pool.slice(0, n).join('');
+      }
+    }
+
+    // Evaluate guess vs secret using Wordle-like duplicate handling.
+    // Returns array of tokens: '+' | '-' | '·'
+    function evaluateGuess(secret, guess) {
+      const n = secret.length;
+      const res = Array(n).fill('·');
+      const usedS = Array(n).fill(false);
+      const usedG = Array(n).fill(false);
+
+      // Pass 1: exact matches
+      for (let i = 0; i < n; i++) {
+        if (guess[i] === secret[i]) {
+          res[i] = '+';
+          usedS[i] = usedG[i] = true;
+        }
+      }
+      // Count remaining secret digits
+      const counts = new Array(10).fill(0);
+      for (let i = 0; i < n; i++) {
+        if (!usedS[i]) counts[Number(secret[i])] += 1;
+      }
+      // Pass 2: present elsewhere
+      for (let i = 0; i < n; i++) {
+        if (!usedG[i]) {
+          const d = Number(guess[i]);
+          if (!Number.isNaN(d) && counts[d] > 0) {
+            res[i] = '–'; // en dash rendering nice; logic treats it as '-'
+            counts[d] -= 1;
+          }
+        }
+      }
+      return res;
+    }
+
+    // ---------- Game State ----------
+    const state = {
+      secret: '',
+      attempts: 0,
+      maxAttempts: 12, // tweakable
+      inPlay: false,
+    };
+
+    // ---------- UI Binding ----------
+    const elDigits = byId('digits');
+    const elUnique = byId('unique');
+    const elNewGame = byId('newGame');
+    const elGuessInput = byId('guessInput');
+    const elSubmit = byId('submitGuess');
+    const elHistory = byId('history');
+    const elStatus = byId('status');
+    const elAttempts = byId('attempts');
+    const elTargetLen = byId('targetLen');
+
+    function setStatus(msg, isError=false) {
+      elStatus.textContent = msg;
+      elStatus.className = 'status' + (isError ? ' error' : '');
+    }
+
+    function resetHistory() {
+      elHistory.innerHTML = '';
+    }
+
+    function addHistoryRow(guess, tokens) {
+      const row = document.createElement('div');
+      row.className = 'guess-row';
+      const left = document.createElement('div');
+      left.className = 'guess';
+      left.textContent = guess;
+      const right = document.createElement('div');
+      right.style.marginLeft = 'auto';
+
+      tokens.forEach(t => {
+        const pill = document.createElement('span');
+        pill.className = 'pill ' + (t === '+' ? 'green' : (t === '–' || t === '-' ? 'orange' : 'gray'));
+        pill.textContent = (t === '–') ? '–' : t; // keep en dash if used
+        right.appendChild(pill);
+        right.appendChild(document.createTextNode(' '));
+      });
+
+      row.appendChild(left);
+      row.appendChild(right);
+      elHistory.appendChild(row);
+    }
+
+    function startGame() {
+      const n = Math.max(3, Math.min(10, Number(elDigits.value) || 5));
+      elDigits.value = String(n);
+      const unique = elUnique.checked;
+      try {
+        state.secret = generateSecret(n, unique);
+      } catch (e) {
+        setStatus(e.message, true);
+        state.inPlay = false;
+        return;
+      }
+      state.attempts = 0;
+      state.inPlay = true;
+      elAttempts.textContent = '0';
+      elTargetLen.textContent = String(n);
+      resetHistory();
+      setStatus(`New game started! Guess the ${n}-digit number.`);
+
+      elGuessInput.value = '';
+      elGuessInput.maxLength = n;
+      elGuessInput.focus();
+    }
+
+    function validateGuess(raw, n, unique) {
+      const s = raw.trim();
+      if (s.length !== n) return `Guess must be exactly ${n} digits.`;
+      if (!/^\d+$/.test(s)) return 'Only digits (0–9) are allowed.';
+      if (unique) {
+        const set = new Set(s.split(''));
+        if (set.size !== s.length) return 'Digits must be unique in this mode.';
+      }
+      return null;
+    }
+
+    function onSubmitGuess() {
+      if (!state.inPlay) { setStatus('Start a new game first.', true); return; }
+      const n = state.secret.length;
+      const unique = elUnique.checked;
+      const guess = elGuessInput.value;
+      const err = validateGuess(guess, n, unique);
+      if (err) { setStatus(err, true); return; }
+
+      state.attempts += 1;
+      elAttempts.textContent = String(state.attempts);
+
+      const tokens = evaluateGuess(state.secret, guess);
+      addHistoryRow(guess, tokens);
+
+      const win = tokens.every(t => t === '+');
+      if (win) {
+        state.inPlay = false;
+        setStatus(`You win in ${state.attempts} attempts! Secret was ${state.secret}. 🎉`);
+      } else if (state.attempts >= state.maxAttempts) {
+        state.inPlay = false;
+        setStatus(`Out of attempts. The secret was ${state.secret}. Try again!`);
+      } else {
+        setStatus(`Keep going! ${state.maxAttempts - state.attempts} attempts left.`);
+      }
+
+      elGuessInput.value = '';
+      elGuessInput.focus();
+    }
+
+    // Events
+    elNewGame.addEventListener('click', startGame);
+    elSubmit.addEventListener('click', onSubmitGuess);
+    elGuessInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') onSubmitGuess();
+    });
+
+    // Auto-start a game on load
+    startGame();
+  </script>
+</body>
+</html>
+
